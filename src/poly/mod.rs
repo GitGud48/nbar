@@ -22,9 +22,13 @@ impl Poly{
         Self { coeffs: vec![int::one()] }
     }
 
-    #[inline]
-    pub fn constant(c: Int) -> Self {
-        Self { coeffs: vec![c]}
+    pub fn constant(c: impl Into<Int>) -> Self {
+        let c = c.into();
+        if c.is_zero() {
+            Self::zero()
+        } else {
+            Self { coeffs: vec![c] }
+        }
     }
 
     #[inline]
@@ -34,17 +38,18 @@ impl Poly{
 
     #[inline]
     pub fn from_i64s(coeffs:&[i64]) -> Self {
-        Self::from_coeffs(coeffs.iter().copied().map(Int::from).collect())
+        Self::from_coeffs(coeffs.iter().copied())
     }
 
-    pub fn trim(&mut self) {
+    fn trim(&mut self) {
         while self.coeffs.last().is_some_and(int::is_zero){
             self.coeffs.pop();
         }
     }
 
-    pub fn from_coeffs(coeffs: Vec<Int>) -> Self {
-        let mut p = Self { coeffs };
+    pub fn from_coeffs(coeffs: impl IntoIterator<Item = impl Into<Int>>) -> Self {
+        let c = coeffs.into_iter().map(|a| a.into()).collect();
+        let mut p = Self { coeffs: c };
         p.trim();
         p
     }

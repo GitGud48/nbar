@@ -49,7 +49,7 @@ impl Poly {
 
         for i in (0..q_len).rev() {
             let lead = std::mem::take(&mut rem[i+db]);
-            if (lead.is_zero()) {
+            if lead.is_zero() {
                 continue;
             }
             let qi = int::div_exact(&lead,lcb)?;
@@ -121,4 +121,81 @@ impl Poly {
         (Self {coeffs: q},r)
     }
 
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalization_and_basic_ops() {
+        let p = Poly::from_i64s(&[1, -2, 3, 0, 0]);
+        assert_eq!(p.degree(), Some(2));
+        assert_eq!(p.to_string(), "3x^2 - 2x + 1");
+
+        let zero = &p - &p;
+        assert!(zero.is_zero());
+        assert_eq!(zero.degree(), None);
+        assert_eq!(zero.to_string(), "0");
+
+        // d/dx (3x^2 - 2x + 1) = 6x - 2
+        assert_eq!(p.derivative(), Poly::from_i64s(&[-2, 6]));
+        // p(3) = 27 - 6 + 1 = 22
+        assert_eq!(p.eval(&Int::from(3)), 22);
+    }
+
+    #[test]
+    fn content_and_primitive_part() {
+        let p = Poly::from_i64s(&[12, -18, -6]);
+        assert_eq!(p.content(), 6);
+        assert_eq!(p.primitive_part(), Poly::from_i64s(&[-2, 3, 1]));
+        assert_eq!(Poly::zero().content(), 0);
+        assert!(Poly::zero().primitive_part().is_zero());
+    }
+
+    #[test]
+    fn exact_division_cases() {
+        let a = Poly::from_i64s(&[1, -1]); // -x + 1
+        let b = Poly::from_i64s(&[2, 3, 5]); // 5x^2 + 3x + 2
+        let prod = &a * &b;
+
+        assert_eq!(prod.div_exact(&a), Some(b.clone()));
+        assert_eq!(prod.div_exact(&b), Some(a.clone()));
+        assert_eq!((&prod + &Poly::one()).div_exact(&a), None);
+        assert_eq!(b.div_exact(&Poly::zero()), None);
+        assert_eq!(
+            Poly::from_i64s(&[4, 6, 10]).div_exact(&Poly::constant(2)),
+            Some(b)
+        );
+    }
+
+    #[test]
+    fn pseudo_division_exact_identity_including_vanishing_step() {
+        let cases = [
+            // Standard dense case
+            (Poly::from_i64s(&[5, 3, 2]), Poly::from_i64s(&[1, 3])),
+            // Intermediate leading term vanishes: x^3 + 1 divided by 2x^2 + 2
+            (Poly::from_i64s(&[1, 0, 0, 1]), Poly::from_i64s(&[2, 0, 2])),
+            // Negative leading coefficient on divisor
+            (
+                Poly::from_i64s(&[-7, 2, 0, 5, -3]),
+                Poly::from_i64s(&[1, -4, -2]),
+            ),
+            // Constant divisor
+            (Poly::from_i64s(&[1, 1]), Poly::from_i64s(&[2])),
+        ];
+
+        for (a, b) in cases {
+            let (q, r) = a.pseudo_div_rem(&b);
+            assert_eq!(r, a.pseudo_rem(&b));
+
+            let delta = (a.degree().unwrap() - b.degree().unwrap()) as u32;
+            let scale = int::power(b.leading_coeff().unwrap(), delta + 1);
+            assert_eq!(a.scalar_mul(&scale), &(&q * &b) + &r);
+
+            if !r.is_zero() {
+                assert!(r.degree().unwrap() < b.degree().unwrap());
+            }
+        }
+    }
 }
