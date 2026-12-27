@@ -3,7 +3,7 @@ mod div;
 use std::fmt;
 use std::ops::{Add,Mul,Neg,Sub};
 
-use crate::int::{self, Int, zero};
+use crate::int::{self, Int};
 use rug::Complete;
 
 #[derive(Debug,Clone,PartialEq,Eq,Hash,Default)]
@@ -149,5 +149,162 @@ impl Poly{
             acc += c;
         }
         acc
+    }
+}
+
+macro_rules! impl_binop_variants {
+    ($trait:ident, $method:ident) => {
+        // Poly op Poly
+        impl std::ops::$trait<Poly> for Poly {
+            type Output = Poly;
+
+            #[inline]
+            fn $method(self, rhs: Poly) -> Poly {
+                std::ops::$trait::$method(&self, &rhs)
+            }
+        }
+
+        // Poly op &Poly
+        impl std::ops::$trait<&Poly> for Poly {
+            type Output = Poly;
+
+            #[inline]
+            fn $method(self, rhs: &Poly) -> Poly {
+                std::ops::$trait::$method(&self, rhs)
+            }
+        }
+
+        // &Poly op Poly
+        impl std::ops::$trait<Poly> for &Poly {
+            type Output = Poly;
+
+            #[inline]
+            fn $method(self, rhs: Poly) -> Poly {
+                std::ops::$trait::$method(self, &rhs)
+            }
+        }
+    };
+}
+
+impl Neg for &Poly {
+    type Output = Poly;
+
+    fn neg(self) -> Poly {
+        Poly {
+            coeffs: self.coeffs.iter().map(|c| (-c).complete()).collect(),
+        }
+    }
+}
+
+impl Neg for Poly {
+    type Output = Poly;
+    fn neg(mut self) -> Poly {
+        self.neg_in_place();
+        self
+    }
+}
+
+impl Add for &Poly {
+    type Output = Poly;
+    fn add(self, other: &Poly) -> Poly {
+        let len= self.coeffs.len().max(other.coeffs.len());
+        let mut out = Vec::with_capacity(len);
+        for i in 0..len {
+            let sum = match (self.coeffs.get(i),other.coeffs.get(i)){
+                (Some(a), Some(b)) => (a+b).complete(),
+                (Some(a),None) => a.clone(),
+                (None,Some(b)) => b.clone(),
+                (None,None) => unreachable!(),
+            };
+            out.push(sum);
+        }
+        Poly { coeffs: out }
+    }
+}
+
+impl Sub for &Poly {
+    type Output = Poly;
+    fn sub(self, other: &Poly) -> Poly {
+        let len= self.coeffs.len().max(other.coeffs.len());
+        let mut out = Vec::with_capacity(len);
+        for i in 0..len {
+            let sum = match (self.coeffs.get(i),other.coeffs.get(i)){
+                (Some(a), Some(b)) => (a-b).complete(),
+                (Some(a),None) => a.clone(),
+                (None,Some(b)) => -(b.clone()),
+                (None,None) => unreachable!(),
+            };
+            out.push(sum);
+        }
+        let mut pout = Poly { coeffs: out };
+        pout.trim();
+        pout
+    }
+}
+
+//Grade school multiplication algorithm subject to change
+impl Mul for &Poly {
+    type Output = Poly;
+    fn mul(self, other: &Poly) -> Poly {
+        if self.is_zero() || other.is_zero() {
+            return Poly::zero();
+        }
+        let mut out = vec![int::zero(); self.coeffs.len() + other.coeffs.len() - 1];
+        for (i,a) in self.coeffs.iter().enumerate() {
+            if a.is_zero() {
+                continue;
+            }
+            for (j,b) in other.coeffs.iter().enumerate() {
+                if !b.is_zero() {
+                    out[i+j] += a*b;
+                }
+            }
+        }
+        Poly { coeffs: out }
+    }
+}
+
+impl_binop_variants!(Add, add);
+impl_binop_variants!(Sub, sub);
+impl_binop_variants!(Mul, mul);
+
+impl fmt::Display for Poly {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.is_zero() {
+            return write!(f, "0");
+        }
+        let mut first = true;
+        for (deg, c) in self.coeffs.iter().enumerate().rev() {
+            if c.is_zero() {
+                continue;
+            }
+            let neg = int::sign(c) < 0;
+            let mag = if neg { (-c).complete() } else { c.clone() };
+
+            if first {
+                if neg {
+                    write!(f, "-")?;
+                }
+                first = false;
+            } else if neg {
+                write!(f, " - ")?;
+            } else {
+                write!(f, " + ")?;
+            }
+
+            if deg == 0 {
+                write!(f, "{mag}")?;
+            } else {
+                if !int::is_one(&mag) {
+                    write!(f, "{mag}")?;
+                }
+                if deg == 1 {
+                    write!(f, "x")?;
+                } else {
+                    write!(f, "x^{deg}")?;
+                }
+            }
+        }
+        Ok(())
     }
 }
