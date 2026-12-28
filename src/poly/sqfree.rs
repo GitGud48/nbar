@@ -24,6 +24,7 @@ impl Poly {
         }
         a.retain(|x| x.1!=0&&!x.0.is_one());
         a
-
     }
+
+    
 }

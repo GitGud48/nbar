@@ -34,20 +34,30 @@ impl Poly {
         }
     }
 
+    // Assumes deg a >= deg b and primitive and posotive leading coefficient
     pub(crate) fn gcd_primitive_backend(mut a: Self, mut b: Self) -> Self {
+        let mut g = int::one();
+        let mut h = int::one();
         loop {
+            let delta: u32 = (a.degree().unwrap() - b.degree().unwrap()) as u32;
             if b.degree().unwrap() == 0 {
                 return Self::one();
             }
             let r = a.pseudo_rem(&b);
             if r.is_zero() {
-                return b;
+                return b.primitive_part();
             }
             if r.degree().unwrap() == 0 {
                 return Self::one();
             }
             a = b;
-            b = r.primitive_part();
+            b = r.scalar_div_exact_unchecked(&(int::power(&h, delta) * &g));
+            g = a.leading_coeff().unwrap().clone();
+            match delta {
+                0 => {},
+                1 => {h = g.clone()},
+                _ => {h = int::div_exact_unchecked(&int::power(&g, delta),&int::power(&h, delta-1))}
+            }
         }
     }
 }
