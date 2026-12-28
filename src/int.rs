@@ -30,7 +30,7 @@ pub fn sign(x: &Int) -> i8 {
     match x.cmp0() {
         Ordering::Equal => 0,
         Ordering::Greater => 1,
-        Ordering::Less => -1
+        Ordering::Less => -1,
     }
 }
 
@@ -45,16 +45,16 @@ pub fn gcd(a: &Int, b: &Int) -> Int {
 }
 
 #[inline]
-pub fn div_exact(a: &Int,b: &Int) -> Option<Int> {
+pub fn div_exact(a: &Int, b: &Int) -> Option<Int> {
     if b.is_zero() {
         return None;
     }
     let (q, r) = a.div_rem_ref(b).complete();
-    if r.is_zero() { Some(q) } else { None }   
+    if r.is_zero() { Some(q) } else { None }
 }
 
 #[inline]
-pub fn div_exact_unchecked(a: &Int,b:&Int) -> Int {
+pub fn div_exact_unchecked(a: &Int, b: &Int) -> Int {
     debug_assert!(!b.is_zero() && a.is_divisible(b));
     a.div_exact_ref(b).complete()
 }

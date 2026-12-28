@@ -1,17 +1,20 @@
 mod div;
+mod gcd;
+mod sqfree;
 
 use std::fmt;
-use std::ops::{Add,Mul,Neg,Sub};
+
+use std::ops::{Add, Mul, Neg, Sub};
 
 use crate::int::{self, Int};
 use rug::Complete;
 
-#[derive(Debug,Clone,PartialEq,Eq,Hash,Default)]
-pub struct Poly{
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+pub struct Poly {
     coeffs: Vec<Int>,
 }
 
-impl Poly{
+impl Poly {
     #[inline]
     pub fn zero() -> Self {
         Self { coeffs: Vec::new() }
@@ -19,7 +22,9 @@ impl Poly{
 
     #[inline]
     pub fn one() -> Self {
-        Self { coeffs: vec![int::one()] }
+        Self {
+            coeffs: vec![int::one()],
+        }
     }
 
     pub fn constant(c: impl Into<Int>) -> Self {
@@ -33,16 +38,18 @@ impl Poly{
 
     #[inline]
     pub fn x() -> Self {
-        Self { coeffs: vec![int::zero(), int::one()]}
+        Self {
+            coeffs: vec![int::zero(), int::one()],
+        }
     }
 
     #[inline]
-    pub fn from_i64s(coeffs:&[i64]) -> Self {
+    pub fn from_i64s(coeffs: &[i64]) -> Self {
         Self::from_coeffs(coeffs.iter().copied())
     }
 
     fn trim(&mut self) {
-        while self.coeffs.last().is_some_and(int::is_zero){
+        while self.coeffs.last().is_some_and(int::is_zero) {
             self.coeffs.pop();
         }
     }
@@ -61,7 +68,7 @@ impl Poly{
 
     #[inline]
     pub fn is_one(&self) -> bool {
-        self.coeffs.len()==1 && self.coeffs[0]==1
+        self.coeffs.len() == 1 && self.coeffs[0] == 1
     }
 
     #[inline]
@@ -70,7 +77,7 @@ impl Poly{
     }
 
     #[inline]
-    pub fn coeff(&self, i:usize) -> Option<&Int> {
+    pub fn coeff(&self, i: usize) -> Option<&Int> {
         self.coeffs.get(i)
     }
 
@@ -95,54 +102,56 @@ impl Poly{
         }
     }
 
-    pub fn scalar_mul(&self, c:&Int) -> Self {
+    pub fn scalar_mul(&self, c: &Int) -> Self {
         if self.is_zero() || c.is_zero() {
             return Self::zero();
         }
-        Self { coeffs: self.coeffs.iter().map(|a| (a*c).complete()).collect() }
+        Self {
+            coeffs: self.coeffs.iter().map(|a| (a * c).complete()).collect(),
+        }
     }
 
-    pub fn scalar_div_exact(&self, c:&Int) -> Option<Self> {
+    pub fn scalar_div_exact(&self, c: &Int) -> Option<Self> {
         if c.is_zero() {
             return None;
-        }
-        else if self.is_zero() {
+        } else if self.is_zero() {
             return Some(Self::zero());
         }
         let mut out = Vec::with_capacity(self.coeffs.len());
         for a in &self.coeffs {
-            out.push(int::div_exact(a,c)?);
+            out.push(int::div_exact(a, c)?);
         }
-        Some(Self { coeffs : out })
+        Some(Self { coeffs: out })
     }
 
-    pub fn scalar_div_exact_unchecked(&self, c:&Int) -> Self {
+    pub fn scalar_div_exact_unchecked(&self, c: &Int) -> Self {
         debug_assert!(!c.is_zero(), "division by zero");
         Self {
-            coeffs: self.coeffs.iter().map(|a| {
-            int::div_exact_unchecked(a, c)
-            }
-            ).collect(),
+            coeffs: self
+                .coeffs
+                .iter()
+                .map(|a| int::div_exact_unchecked(a, c))
+                .collect(),
         }
     }
 
     pub fn shift_left(&self, k: usize) -> Self {
         if self.is_zero() || k == 0 {
-            return self.clone()
+            return self.clone();
         }
-        let mut out = Vec::with_capacity(self.coeffs.len()+k);
-        out.resize_with(k,int::zero);
+        let mut out = Vec::with_capacity(self.coeffs.len() + k);
+        out.resize_with(k, int::zero);
         out.extend(self.coeffs.iter().cloned());
         Self { coeffs: out }
     }
 
     pub fn derivative(&self) -> Self {
         if self.coeffs.len() <= 1 {
-            return Self::zero()
+            return Self::zero();
         }
-        let mut out = Vec::with_capacity(self.coeffs.len()-1);
+        let mut out = Vec::with_capacity(self.coeffs.len() - 1);
         for i in 1..self.coeffs.len() {
-            out.push((&self.coeffs[i]*i).complete());
+            out.push((&self.coeffs[i] * i).complete());
         }
         Self { coeffs: out }
     }
@@ -152,6 +161,27 @@ impl Poly{
         for c in self.coeffs.iter().rev() {
             acc *= x;
             acc += c;
+        }
+        acc
+    }
+
+    pub fn pow(&self, k: u32) -> Self {
+        match k {
+            0 => return Self::one(),
+            1 => return self.clone(),
+            _ => {}
+        }
+        if self.is_zero() {
+            return Self::zero();
+        }
+        if self.coeffs.iter().filter(|a| !a.is_zero()).take(2).count() == 1 {
+            let d = self.degree().unwrap() * (k as usize);
+            let mut out = vec![int::zero(); d + 1];
+            out[d] = int::power(&self.coeffs[self.degree().unwrap()], k);
+        }
+        let mut acc = self.clone();
+        for _ in 1..k {
+            acc = &acc * self;
         }
         acc
     }
@@ -212,14 +242,14 @@ impl Neg for Poly {
 impl Add for &Poly {
     type Output = Poly;
     fn add(self, other: &Poly) -> Poly {
-        let len= self.coeffs.len().max(other.coeffs.len());
+        let len = self.coeffs.len().max(other.coeffs.len());
         let mut out = Vec::with_capacity(len);
         for i in 0..len {
-            let sum = match (self.coeffs.get(i),other.coeffs.get(i)){
-                (Some(a), Some(b)) => (a+b).complete(),
-                (Some(a),None) => a.clone(),
-                (None,Some(b)) => b.clone(),
-                (None,None) => unreachable!(),
+            let sum = match (self.coeffs.get(i), other.coeffs.get(i)) {
+                (Some(a), Some(b)) => (a + b).complete(),
+                (Some(a), None) => a.clone(),
+                (None, Some(b)) => b.clone(),
+                (None, None) => unreachable!(),
             };
             out.push(sum);
         }
@@ -230,14 +260,14 @@ impl Add for &Poly {
 impl Sub for &Poly {
     type Output = Poly;
     fn sub(self, other: &Poly) -> Poly {
-        let len= self.coeffs.len().max(other.coeffs.len());
+        let len = self.coeffs.len().max(other.coeffs.len());
         let mut out = Vec::with_capacity(len);
         for i in 0..len {
-            let sum = match (self.coeffs.get(i),other.coeffs.get(i)){
-                (Some(a), Some(b)) => (a-b).complete(),
-                (Some(a),None) => a.clone(),
-                (None,Some(b)) => -(b.clone()),
-                (None,None) => unreachable!(),
+            let sum = match (self.coeffs.get(i), other.coeffs.get(i)) {
+                (Some(a), Some(b)) => (a - b).complete(),
+                (Some(a), None) => a.clone(),
+                (None, Some(b)) => -(b.clone()),
+                (None, None) => unreachable!(),
             };
             out.push(sum);
         }
@@ -255,13 +285,13 @@ impl Mul for &Poly {
             return Poly::zero();
         }
         let mut out = vec![int::zero(); self.coeffs.len() + other.coeffs.len() - 1];
-        for (i,a) in self.coeffs.iter().enumerate() {
+        for (i, a) in self.coeffs.iter().enumerate() {
             if a.is_zero() {
                 continue;
             }
-            for (j,b) in other.coeffs.iter().enumerate() {
+            for (j, b) in other.coeffs.iter().enumerate() {
                 if !b.is_zero() {
-                    out[i+j] += a*b;
+                    out[i + j] += a * b;
                 }
             }
         }
@@ -311,5 +341,18 @@ impl fmt::Display for Poly {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trim_and_zero_invariants() {
+        let mut p = Poly::from_i64s(&[0, 0, 0]);
+        assert_eq!(p, Poly::zero());
+        p = Poly::from_i64s(&[1, 0, 0]);
+        assert_eq!(p.degree(), Some(0));
     }
 }

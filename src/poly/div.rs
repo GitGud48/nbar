@@ -9,7 +9,7 @@ impl Poly {
             if c.is_zero() {
                 continue;
             }
-            g = int::gcd(&g,c);
+            g = int::gcd(&g, c);
             if int::is_one(&g) {
                 break;
             }
@@ -44,18 +44,18 @@ impl Poly {
         }
         let lcb = other.leading_coeff().unwrap();
         let mut rem = self.coeffs.clone();
-        let q_len = da-db+1;
+        let q_len = da - db + 1;
         let mut q = vec![int::zero(); q_len];
 
         for i in (0..q_len).rev() {
-            let lead = std::mem::take(&mut rem[i+db]);
+            let lead = std::mem::take(&mut rem[i + db]);
             if lead.is_zero() {
                 continue;
             }
-            let qi = int::div_exact(&lead,lcb)?;
+            let qi = int::div_exact(&lead, lcb)?;
             for j in 0..db {
                 if !other.coeffs[j].is_zero() {
-                    rem[i+j] -= &qi * &other.coeffs[j];
+                    rem[i + j] -= &qi * &other.coeffs[j];
                 }
             }
             q[i] = qi;
@@ -64,7 +64,7 @@ impl Poly {
         if rem[..db].iter().any(|c| !c.is_zero()) {
             return None;
         }
-        Some(Self {coeffs: q})
+        Some(Self { coeffs: q })
     }
 
     pub fn pseudo_div_rem(&self, other: &Self) -> (Self, Self) {
@@ -77,7 +77,7 @@ impl Poly {
 
     fn pseudo_div_internal<const COMPUTE_Q: bool>(&self, other: &Self) -> (Self, Self) {
         assert!(!other.is_zero(), "pseudo division by zero");
-        let (Some(m),Some(n)) = (self.degree(),other.degree()) else {
+        let (Some(m), Some(n)) = (self.degree(), other.degree()) else {
             return (Self::zero(), self.clone());
         };
         if m < n {
@@ -85,10 +85,10 @@ impl Poly {
         }
         let l = other.leading_coeff().unwrap();
         let mut r = self.clone();
-        let d = m-n;
+        let d = m - n;
         let mut q: Vec<int::Int>;
         if COMPUTE_Q {
-            q = vec![int::zero(); d+1];
+            q = vec![int::zero(); d + 1];
         } else {
             q = vec![int::zero(); 1];
         }
@@ -98,29 +98,27 @@ impl Poly {
             } else {
                 q[0] = r.coeffs.pop().unwrap();
             }
-            for j in 0..n+k {
+            for j in 0..n + k {
                 r.coeffs[j] *= l;
             }
             for j in 0..n {
                 if COMPUTE_Q {
-                    r.coeffs[j+k] -= &q[k]*&other.coeffs[j];
+                    r.coeffs[j + k] -= &q[k] * &other.coeffs[j];
                 } else {
-                    r.coeffs[j+k] -= &q[0]*&other.coeffs[j];
+                    r.coeffs[j + k] -= &q[0] * &other.coeffs[j];
                 }
-                
             }
         }
         if COMPUTE_Q {
             let mut l_pow = int::one();
             for coeff in &mut q[1..] {
-            l_pow *= l;
-            *coeff *= &l_pow;
-        }
+                l_pow *= l;
+                *coeff *= &l_pow;
+            }
         }
         r.trim();
-        (Self {coeffs: q},r)
+        (Self { coeffs: q }, r)
     }
-
 }
 
 #[cfg(test)]
