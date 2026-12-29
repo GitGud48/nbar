@@ -54,9 +54,11 @@ impl Poly {
             b = r.scalar_div_exact_unchecked(&(int::power(&h, delta) * &g));
             g = a.leading_coeff().unwrap().clone();
             match delta {
-                0 => {},
-                1 => {h = g.clone()},
-                _ => {h = int::div_exact_unchecked(&int::power(&g, delta),&int::power(&h, delta-1))}
+                0 => {}
+                1 => h = g.clone(),
+                _ => {
+                    h = int::div_exact_unchecked(&int::power(&g, delta), &int::power(&h, delta - 1))
+                }
             }
         }
     }
