@@ -1,7 +1,7 @@
+use rug::Complete;
 use std::cmp::Ordering;
 use std::fmt;
 use std::ops::{Add, Mul, Neg, Sub};
-use rug::Complete;
 
 use crate::int::{self, Int};
 
@@ -12,15 +12,21 @@ pub struct Dyadic {
     exp: i32,
 }
 
-impl Dyadic{
+impl Dyadic {
     #[inline]
     pub fn zero() -> Self {
-        Self { mantissa: int::zero(), exp: 0 }
+        Self {
+            mantissa: int::zero(),
+            exp: 0,
+        }
     }
 
     #[inline]
     pub fn one() -> Self {
-        Self { mantissa: int::one(), exp: 0 }
+        Self {
+            mantissa: int::one(),
+            exp: 0,
+        }
     }
 
     pub fn from_int(n: impl Into<Int>) -> Self {
@@ -28,13 +34,19 @@ impl Dyadic{
     }
 
     pub fn new(m: impl Into<Int>, e: impl Into<i32>) -> Self {
-        let mut d = Self { mantissa: m.into(), exp: e.into() };
+        let mut d = Self {
+            mantissa: m.into(),
+            exp: e.into(),
+        };
         d.normalize();
         d
     }
 
     pub fn pow2(exp: i32) -> Self {
-        Self {mantissa: int::one(), exp:exp}
+        Self {
+            mantissa: int::one(),
+            exp: exp,
+        }
     }
 
     fn normalize(&mut self) {
@@ -81,6 +93,16 @@ impl Dyadic{
             sum.exp = sum.exp.checked_sub(1).expect("dyadic exponent overflow");
         }
         sum
+    }
+
+    #[inline]
+    pub fn is_int(&self) -> bool {
+        self.exp >= 0
+    }
+
+    pub fn to_int(&self) -> Int {
+        assert!(self.is_int());
+        self.mantissa.clone() << self.exp
     }
 }
 
@@ -287,7 +309,10 @@ mod tests {
         assert_eq!(&a + &c, Dyadic::zero()); // cancellation normalizes to (0, 0)
         assert_eq!((&a + &c).exp(), 0);
         assert_eq!(&a + &Dyadic::new(1, -1), Dyadic::from_int(2)); // 3/2 + 1/2 = 2
-        assert_eq!(&Dyadic::zero() + &Dyadic::pow2(1_000_000), Dyadic::pow2(1_000_000));
+        assert_eq!(
+            &Dyadic::zero() + &Dyadic::pow2(1_000_000),
+            Dyadic::pow2(1_000_000)
+        );
 
         // Sub
         assert_eq!(&a - &b, Dyadic::new(1, -2)); // 3/2 - 5/4 = 1/4
@@ -302,11 +327,17 @@ mod tests {
         assert_eq!(&a * &c, Dyadic::new(-9, -2)); // -9/4
         assert_eq!(&a * &Dyadic::zero(), Dyadic::zero());
         assert_eq!(&Dyadic::zero() * &a, Dyadic::zero());
-        assert_eq!(&Dyadic::from_int(6) * &Dyadic::new(1, -1), Dyadic::from_int(3));
+        assert_eq!(
+            &Dyadic::from_int(6) * &Dyadic::new(1, -1),
+            Dyadic::from_int(3)
+        );
 
         // Midpoint
         assert_eq!(a.midpoint(&c), Dyadic::zero());
-        assert_eq!(Dyadic::from_int(1).midpoint(&Dyadic::from_int(2)), Dyadic::new(3, -1));
+        assert_eq!(
+            Dyadic::from_int(1).midpoint(&Dyadic::from_int(2)),
+            Dyadic::new(3, -1)
+        );
     }
 
     #[test]
@@ -314,26 +345,26 @@ mod tests {
         let mut vals = vec![
             -Dyadic::pow2(1_000_000),
             Dyadic::new(-100, 0),
-            Dyadic::new(-7, -1),  // -3.5
+            Dyadic::new(-7, -1), // -3.5
             Dyadic::from_int(-3),
-            Dyadic::new(-5, -1),  // -2.5
-            Dyadic::new(-7, -2),  // -1.75
-            Dyadic::new(-3, -1),  // -1.5
+            Dyadic::new(-5, -1), // -2.5
+            Dyadic::new(-7, -2), // -1.75
+            Dyadic::new(-3, -1), // -1.5
             Dyadic::from_int(-1),
-            Dyadic::new(-3, -2),  // -0.75
-            Dyadic::new(-1, -1),  // -0.5
+            Dyadic::new(-3, -2), // -0.75
+            Dyadic::new(-1, -1), // -0.5
             -Dyadic::pow2(-1_000_000),
             Dyadic::zero(),
             Dyadic::pow2(-1_000_000),
-            Dyadic::new(1, -2),   // 0.25
-            Dyadic::new(1, -1),   // 0.5
-            Dyadic::new(3, -2),   // 0.75
+            Dyadic::new(1, -2), // 0.25
+            Dyadic::new(1, -1), // 0.5
+            Dyadic::new(3, -2), // 0.75
             Dyadic::one(),
-            Dyadic::new(5, -2),   // 1.25
-            Dyadic::new(3, -1),   // 1.5
-            Dyadic::new(7, -2),   // 1.75
+            Dyadic::new(5, -2), // 1.25
+            Dyadic::new(3, -1), // 1.5
+            Dyadic::new(7, -2), // 1.75
             Dyadic::from_int(2),
-            Dyadic::new(5, -1),   // 2.5
+            Dyadic::new(5, -1), // 2.5
             Dyadic::from_int(3),
             Dyadic::pow2(1_000_000),
         ];
@@ -370,4 +401,3 @@ mod tests {
         assert_eq!(Dyadic::pow2(10).to_string(), "1024");
     }
 }
-

@@ -338,7 +338,10 @@ mod tests {
         // Constant divisors match scalar_div_exact
         let scaled = p.scalar_mul(&Int::from(-6));
         assert_eq!(scaled.div_exact(&Poly::constant(-6)), Some(p.clone()));
-        assert_eq!(scaled.div_exact(&Poly::constant(3)), Some(p.scalar_mul(&Int::from(-2))));
+        assert_eq!(
+            scaled.div_exact(&Poly::constant(3)),
+            Some(p.scalar_mul(&Int::from(-2)))
+        );
         assert_eq!(p.div_exact(&Poly::constant(2)), None);
 
         // Divisible over Q[x], but NOT over Z[x] (leading coeff fails to divide)
@@ -367,7 +370,10 @@ mod tests {
         // (x^10 - 1) / (x - 1) = 1 + x + ... + x^9
         let x10_minus_1 = Poly::from_i64s(&[-1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
         let ones_10 = Poly::from_i64s(&[1; 10]);
-        assert_eq!(x10_minus_1.div_exact(&Poly::from_i64s(&[-1, 1])), Some(ones_10));
+        assert_eq!(
+            x10_minus_1.div_exact(&Poly::from_i64s(&[-1, 1])),
+            Some(ones_10)
+        );
 
         // (x^12 - 1) / (x^4 - 1) = 1 + x^4 + x^8
         let x12_minus_1 = Poly::from_i64s(&[-1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
@@ -421,7 +427,10 @@ mod tests {
         let b = Poly::from_i64s(&[3, -2, 5]);
 
         // Zero dividend
-        assert_eq!(Poly::zero().pseudo_div_rem(&b), (Poly::zero(), Poly::zero()));
+        assert_eq!(
+            Poly::zero().pseudo_div_rem(&b),
+            (Poly::zero(), Poly::zero())
+        );
         assert_eq!(Poly::zero().pseudo_rem(&b), Poly::zero());
 
         // deg(a) < deg(b)

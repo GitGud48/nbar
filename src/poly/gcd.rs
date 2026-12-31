@@ -72,11 +72,7 @@ mod tests {
     use rand::{RngExt, SeedableRng};
 
     fn normalize_sign(p: &Poly) -> Poly {
-        if p.leading_sign() < 0 {
-            -p
-        } else {
-            p.clone()
-        }
+        if p.leading_sign() < 0 { -p } else { p.clone() }
     }
 
     /// Independent naive primitive PRS GCD used as a differential oracle against subresultant PRS.
@@ -166,15 +162,36 @@ mod tests {
         assert_eq!(Poly::gcd(&Poly::zero(), &neg), pos);
 
         // Zero with constants
-        assert_eq!(Poly::gcd(&Poly::constant(-15), &Poly::zero()), Poly::constant(15));
-        assert_eq!(Poly::gcd(&Poly::zero(), &Poly::constant(15)), Poly::constant(15));
+        assert_eq!(
+            Poly::gcd(&Poly::constant(-15), &Poly::zero()),
+            Poly::constant(15)
+        );
+        assert_eq!(
+            Poly::gcd(&Poly::zero(), &Poly::constant(15)),
+            Poly::constant(15)
+        );
 
         // Constant with constant
-        assert_eq!(Poly::gcd(&Poly::constant(12), &Poly::constant(18)), Poly::constant(6));
-        assert_eq!(Poly::gcd(&Poly::constant(-12), &Poly::constant(18)), Poly::constant(6));
-        assert_eq!(Poly::gcd(&Poly::constant(12), &Poly::constant(-18)), Poly::constant(6));
-        assert_eq!(Poly::gcd(&Poly::constant(-12), &Poly::constant(-18)), Poly::constant(6));
-        assert_eq!(Poly::gcd(&Poly::constant(7), &Poly::constant(-11)), Poly::one());
+        assert_eq!(
+            Poly::gcd(&Poly::constant(12), &Poly::constant(18)),
+            Poly::constant(6)
+        );
+        assert_eq!(
+            Poly::gcd(&Poly::constant(-12), &Poly::constant(18)),
+            Poly::constant(6)
+        );
+        assert_eq!(
+            Poly::gcd(&Poly::constant(12), &Poly::constant(-18)),
+            Poly::constant(6)
+        );
+        assert_eq!(
+            Poly::gcd(&Poly::constant(-12), &Poly::constant(-18)),
+            Poly::constant(6)
+        );
+        assert_eq!(
+            Poly::gcd(&Poly::constant(7), &Poly::constant(-11)),
+            Poly::one()
+        );
 
         // Constant with non-constant polynomial
         assert_eq!(Poly::gcd(&Poly::constant(15), &pos), Poly::constant(3));
@@ -292,14 +309,20 @@ mod tests {
         let c2 = Poly::from_i64s(&[5, 7, -1, 2, 10, 4, 6]); // deg 6, top 3 terms = 2 * top 3 of c1
         let d_ref = primitive_prs_gcd(&c1, &c2);
         assert_eq!(Poly::gcd(&c1, &c2), d_ref);
-        assert_eq!(Poly::gcd(&(&c1 * &common), &(&c2 * &common)), &d_ref * &common);
+        assert_eq!(
+            Poly::gcd(&(&c1 * &common), &(&c2 * &common)),
+            &d_ref * &common
+        );
 
         // High-degree asymmetric jump: deg 9 vs deg 4 where remainder jumps down by >= 3
         let hi = Poly::from_i64s(&[2, -1, 0, 0, 0, 3, 0, 0, 0, 2]);
         let lo = Poly::from_i64s(&[1, 0, -2, 0, 3]);
         let d_hl = primitive_prs_gcd(&hi, &lo);
         assert_eq!(Poly::gcd(&hi, &lo), d_hl);
-        assert_eq!(Poly::gcd(&(&hi * &common), &(&lo * &common)), &d_hl * &common);
+        assert_eq!(
+            Poly::gcd(&(&hi * &common), &(&lo * &common)),
+            &d_hl * &common
+        );
     }
 
     #[test]
@@ -353,8 +376,14 @@ mod tests {
 
         // gcd_primitive_backend direct edge cases
         let a = Poly::from_i64s(&[1, 0, 2, 3]);
-        assert_eq!(Poly::gcd_primitive_backend(a.clone(), Poly::one()), Poly::one());
-        assert_eq!(Poly::gcd_primitive_backend(Poly::one(), Poly::one()), Poly::one());
+        assert_eq!(
+            Poly::gcd_primitive_backend(a.clone(), Poly::one()),
+            Poly::one()
+        );
+        assert_eq!(
+            Poly::gcd_primitive_backend(Poly::one(), Poly::one()),
+            Poly::one()
+        );
         // Exact divisor on first iteration (r == 0)
         assert_eq!(
             Poly::gcd_primitive_backend(&common * &Poly::from_i64s(&[1, 2]), common.clone()),
@@ -372,7 +401,12 @@ mod tests {
         let big = (Int::from(1) << 110u32) + Int::from(7);
         let common = Poly::from_coeffs([big.clone(), Int::from(-5), Int::from(&big * 2) + 1]);
         let a = Poly::from_coeffs([Int::from(3), big.clone(), Int::from(2)]);
-        let b = Poly::from_coeffs([Int::from(-11), Int::from(4), Int::from(&big - 3), Int::from(5)]);
+        let b = Poly::from_coeffs([
+            Int::from(-11),
+            Int::from(4),
+            Int::from(&big - 3),
+            Int::from(5),
+        ]);
 
         let f = &common * &a;
         let g = &common * &b;

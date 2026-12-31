@@ -6,8 +6,8 @@ use std::fmt;
 
 use std::ops::{Add, Mul, Neg, Sub};
 
-use crate::int::{self, Int};
 use crate::dyadic::Dyadic;
+use crate::int::{self, Int};
 use rug::Complete;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
@@ -203,11 +203,11 @@ impl Poly {
         let k = (-x.exp()) as usize;
         let mut acc = lead.clone();
         let mut shift = 0usize;
-        for c in self.coeffs[..self.coeffs.len()-1].iter().rev() {
+        for c in self.coeffs[..self.coeffs.len() - 1].iter().rev() {
             acc *= x.mantissa();
             shift += k;
             if !c.is_zero() {
-                acc += (c<<shift).complete();
+                acc += (c << shift).complete();
             }
         }
         int::sign(&acc)
@@ -215,17 +215,21 @@ impl Poly {
 
     pub fn sign_at_pos_inf(&self) -> i8 {
         if self.is_zero() {
-            return 0
+            return 0;
         }
         self.leading_sign()
     }
 
     pub fn sign_at_neg_inf(&self) -> i8 {
         if self.is_zero() {
-            return 0
+            return 0;
         }
         let s = self.leading_sign();
-        if self.degree().unwrap() % 2 == 1 { -s } else { s }
+        if self.degree().unwrap() % 2 == 1 {
+            -s
+        } else {
+            s
+        }
     }
 
     pub fn cauchy_root_bound(&self) -> Option<Dyadic> {
@@ -246,7 +250,6 @@ impl Poly {
         let num = m.abs_ref().complete() + (int::one() << b_d);
         Some(Dyadic::new(num, -(b_d as i32)))
     }
-
 }
 
 macro_rules! impl_binop_variants {

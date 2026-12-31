@@ -37,7 +37,7 @@ impl Poly {
     }
 
     pub fn is_square_free(&self) -> bool {
-        Self::gcd(self,&self.derivative()).degree() == Some(0)
+        Self::gcd(self, &self.derivative()).degree() == Some(0)
     }
 }
 
@@ -167,7 +167,8 @@ mod tests {
         );
 
         // Already square-free reducible polynomial stays grouped at multiplicity 1
-        let sqf = &Poly::from_i64s(&[-1, 1]) * &Poly::from_i64s(&[1, 1]) * &Poly::from_i64s(&[2, 1]);
+        let sqf =
+            &Poly::from_i64s(&[-1, 1]) * &Poly::from_i64s(&[1, 1]) * &Poly::from_i64s(&[2, 1]);
         assert_eq!(sqf.square_free_decomposition(), vec![(sqf.clone(), 1)]);
 
         // Consecutive multiplicities 1, 2, 3 with non-monic factors and negative content
@@ -176,7 +177,10 @@ mod tests {
         let f3 = Poly::from_i64s(&[2, 5]); // 5x + 2
         let mixed = (&f1 * &f2.pow(2) * &f3.pow(3)).scalar_mul(&Int::from(-12));
         let decomp = mixed.square_free_decomposition();
-        assert_eq!(decomp, vec![(f1.clone(), 1), (f2.clone(), 2), (f3.clone(), 3)]);
+        assert_eq!(
+            decomp,
+            vec![(f1.clone(), 1), (f2.clone(), 2), (f3.clone(), 3)]
+        );
         verify_sqfree_decomposition(&mixed, &decomp);
 
         // Gaps in multiplicities (missing 1, 3, 4)
@@ -200,11 +204,7 @@ mod tests {
         let decomp_high = high.square_free_decomposition();
         assert_eq!(
             decomp_high,
-            vec![
-                (Poly::from_i64s(&[1, 1, 1]), 2),
-                (f1, 6),
-                (Poly::x(), 10),
-            ]
+            vec![(Poly::from_i64s(&[1, 1, 1]), 2), (f1, 6), (Poly::x(), 10),]
         );
         verify_sqfree_decomposition(&high, &decomp_high);
     }
@@ -244,10 +244,7 @@ mod tests {
         // Pure powers
         for k in 1..=6u32 {
             assert_eq!(f2.pow(k).square_free_part(), f2);
-            assert_eq!(
-                f2.pow(k).scalar_mul(&Int::from(-9)).square_free_part(),
-                f2
-            );
+            assert_eq!(f2.pow(k).scalar_mul(&Int::from(-9)).square_free_part(), f2);
         }
 
         // Mixed multiplicities, idempotence, power invariance, divisibility
@@ -308,11 +305,11 @@ mod tests {
     fn is_square_free_returns_true_for_square_free_polynomials() {
         let square_free_cases = [
             Poly::x(),
-            Poly::from_i64s(&[-1, 1]),         // x - 1
-            Poly::from_i64s(&[3, 2]),          // 2x + 3
-            Poly::from_i64s(&[4, -6]),         // -6x + 4
-            Poly::from_i64s(&[-1, 0, 1]),      // x^2 - 1
-            Poly::from_i64s(&[1, 0, 1]),       // x^2 + 1
+            Poly::from_i64s(&[-1, 1]),    // x - 1
+            Poly::from_i64s(&[3, 2]),     // 2x + 3
+            Poly::from_i64s(&[4, -6]),    // -6x + 4
+            Poly::from_i64s(&[-1, 0, 1]), // x^2 - 1
+            Poly::from_i64s(&[1, 0, 1]),  // x^2 + 1
             &Poly::from_i64s(&[-1, 1]) * &Poly::from_i64s(&[2, 1]) * &Poly::from_i64s(&[-3, 2]),
         ];
         for p in &square_free_cases {
@@ -342,7 +339,9 @@ mod tests {
         let cases = [
             Poly::from_i64s(&[-1, 1]).pow(2),
             &Poly::from_i64s(&[1, 2]).pow(2) * &Poly::from_i64s(&[1, 0, 1]).pow(3),
-            Poly::from_i64s(&[-2, 0, 3]).pow(4).scalar_mul(&Int::from(-6)),
+            Poly::from_i64s(&[-2, 0, 3])
+                .pow(4)
+                .scalar_mul(&Int::from(-6)),
         ];
         for p in &cases {
             let sq = p.square_free_part();
