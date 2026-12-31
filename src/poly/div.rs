@@ -17,16 +17,28 @@ impl Poly {
         g
     }
 
-    pub fn primitive_part(&self) -> Self {
+    /// Divides `self` by its positive integer content, preserving all coefficient signs.
+    /// Returns `Poly::zero()` for the zero polynomial.
+    pub fn div_content(&self) -> Self {
         if self.is_zero() {
             return Self::zero();
         }
-        let g = self.content() * self.leading_sign();
-        let mut coeffs = Vec::with_capacity(self.coeffs.len());
-        for c in &self.coeffs {
-            coeffs.push(int::div_exact_unchecked(c, &g));
+        if self.coeffs.len() == 1 {
+            return Self::constant(self.leading_sign());
         }
-        Self { coeffs }
+        let g = self.content();
+        if int::is_one(&g) {
+            return self.clone();
+        }
+        self.scalar_div_exact_unchecked(&g)
+    }
+
+    pub fn primitive_part(&self) -> Self {
+        let mut p = self.div_content();
+        if p.leading_sign() < 0 {
+            p.neg_in_place();
+        }
+        p
     }
 
     //Grade school algorithm, to be updated later
@@ -146,9 +158,13 @@ mod tests {
     fn content_and_primitive_part() {
         let p = Poly::from_i64s(&[12, -18, -6]);
         assert_eq!(p.content(), 6);
+        assert_eq!(p.div_content(), Poly::from_i64s(&[2, -3, -1]));
         assert_eq!(p.primitive_part(), Poly::from_i64s(&[-2, 3, 1]));
         assert_eq!(Poly::zero().content(), 0);
+        assert!(Poly::zero().div_content().is_zero());
         assert!(Poly::zero().primitive_part().is_zero());
+        assert_eq!(Poly::constant(42).div_content(), Poly::one());
+        assert_eq!(Poly::constant(-42).div_content(), Poly::constant(-1));
     }
 
     #[test]

@@ -40,6 +40,11 @@ pub fn neg(x: &mut Int) {
 }
 
 #[inline]
+pub fn abs(x: &Int) -> Int {
+    x.abs_ref().complete()
+}
+
+#[inline]
 pub fn gcd(a: &Int, b: &Int) -> Int {
     a.gcd_ref(b).complete()
 }

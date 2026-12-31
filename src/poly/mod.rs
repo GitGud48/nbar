@@ -7,6 +7,7 @@ use std::fmt;
 use std::ops::{Add, Mul, Neg, Sub};
 
 use crate::int::{self, Int};
+use crate::dyadic::Dyadic;
 use rug::Complete;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
@@ -185,6 +186,67 @@ impl Poly {
         }
         acc
     }
+
+    pub fn sign_at_dyadic(&self, x: &Dyadic) -> i8 {
+        let Some(lead) = self.leading_coeff() else {
+            return 0;
+        };
+        if x.is_zero() {
+            return int::sign(&self.coeffs[0]);
+        }
+
+        if x.exp() >= 0 {
+            let x_int = (x.mantissa() << (x.exp() as usize)).complete();
+            return int::sign(&self.eval(&x_int));
+        }
+
+        let k = (-x.exp()) as usize;
+        let mut acc = lead.clone();
+        let mut shift = 0usize;
+        for c in self.coeffs[..self.coeffs.len()-1].iter().rev() {
+            acc *= x.mantissa();
+            shift += k;
+            if !c.is_zero() {
+                acc += (c<<shift).complete();
+            }
+        }
+        int::sign(&acc)
+    }
+
+    pub fn sign_at_pos_inf(&self) -> i8 {
+        if self.is_zero() {
+            return 0
+        }
+        self.leading_sign()
+    }
+
+    pub fn sign_at_neg_inf(&self) -> i8 {
+        if self.is_zero() {
+            return 0
+        }
+        let s = self.leading_sign();
+        if self.degree().unwrap() % 2 == 1 { -s } else { s }
+    }
+
+    pub fn cauchy_root_bound(&self) -> Option<Dyadic> {
+        if self.is_zero() {
+            return None;
+        }
+        if self.coeffs.len() == 1 {
+            return Some(Dyadic::one());
+        }
+        let m = self.coeffs[..self.coeffs.len() - 1]
+            .iter()
+            .max_by(|a, b| a.cmp_abs(b))
+            .unwrap();
+        if m.is_zero() {
+            return Some(Dyadic::one());
+        }
+        let b_d = self.leading_coeff().unwrap().significant_bits() - 1;
+        let num = m.abs_ref().complete() + (int::one() << b_d);
+        Some(Dyadic::new(num, -(b_d as i32)))
+    }
+
 }
 
 macro_rules! impl_binop_variants {
