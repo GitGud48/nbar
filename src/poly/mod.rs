@@ -1,6 +1,9 @@
 mod div;
 mod gcd;
 mod sqfree;
+pub(crate) mod sturm;
+
+pub use sturm::SturmSeq;
 
 use std::fmt;
 
