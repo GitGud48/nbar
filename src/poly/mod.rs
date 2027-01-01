@@ -8,7 +8,7 @@ use std::ops::{Add, Mul, Neg, Sub};
 
 use crate::dyadic::Dyadic;
 use crate::int::{self, Int};
-use rug::Complete;
+use rug::{Assign, Complete};
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct Poly {
@@ -202,12 +202,15 @@ impl Poly {
 
         let k = (-x.exp()) as usize;
         let mut acc = lead.clone();
+        let mut tmp = int::zero();
         let mut shift = 0usize;
         for c in self.coeffs[..self.coeffs.len() - 1].iter().rev() {
             acc *= x.mantissa();
             shift += k;
             if !c.is_zero() {
-                acc += (c << shift).complete();
+                tmp.assign(c);
+                tmp <<= shift;
+                acc += &tmp;
             }
         }
         int::sign(&acc)
@@ -248,7 +251,8 @@ impl Poly {
         }
         let b_d = self.leading_coeff().unwrap().significant_bits() - 1;
         let num = m.abs_ref().complete() + (int::one() << b_d);
-        Some(Dyadic::new(num, -(b_d as i32)))
+        let man = int::one() << int::ceil_log2(&num);
+        Some(Dyadic::new(man, -(b_d as i32)))
     }
 }
 

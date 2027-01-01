@@ -68,3 +68,11 @@ pub fn div_exact_unchecked(a: &Int, b: &Int) -> Int {
 pub fn power(a: &Int, b: u32) -> Int {
     a.pow(b).complete()
 }
+
+pub(crate) fn ceil_log2(m: &Integer) -> u32 {
+    if *m <= 1 {
+        return 0;
+    }
+    let bits = m.significant_bits();
+    if m.is_power_of_two() { bits - 1 } else { bits }
+}

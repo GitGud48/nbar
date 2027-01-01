@@ -185,7 +185,7 @@ impl Interval {
     }
 
     pub fn disjoint(&self, other: &Self) -> bool {
-        &self.lo >= &other.hi || &self.hi <= &other.lo
+        !(self.hi >= other.lo && other.hi >= self.lo)
     }
 }
 
@@ -326,48 +326,78 @@ pub fn isolate_real_roots(poly: &Poly) -> Vec<RealAlg> {
         !poly.is_zero(),
         "All real roots of the zero polynomial is unfortunately not representable in a vector"
     );
-    let p = poly.square_free_part().primitive_part();
+    let s = SturmSeq::new(&poly.primitive_part());
+    if s.total_real_roots() == 0 {
+        return Vec::new();
+    }
+    let p = s.terms[0].clone();
     let b = -p.cauchy_root_bound().unwrap();
-    let s = SturmSeq::new(&p);
     let mut intervals = VecDeque::new();
     let mut out = Vec::new();
-    intervals.push_back(Interval::open(b.clone(), -b));
-    while let Some(i) = intervals.pop_front() {
-        let c = s.count_roots_half_open(&i.lo, &i.hi);
+    // (lo, v_lo, s_lo, hi, v_hi, s_hi)
+    intervals.push_back((
+        b.clone(),
+        s.sign_variations_at_neg_inf(),
+        p.sign_at_neg_inf(),
+        -b,
+        s.sign_variations_at_pos_inf(),
+        p.sign_at_pos_inf(),
+    ));
+    while let Some((lo, v_lo, s_lo, hi, v_hi, s_hi)) = intervals.pop_front() {
+        if lo == hi {
+            out.push(RealAlg::from_parts(p.clone(), Interval::exact(lo)));
+            continue;
+        }
+        let c = v_lo - v_hi;
         match c {
             0 => continue,
             1 => {
-                if p.sign_at_dyadic(&i.lo) != 0 && p.sign_at_dyadic(&i.hi) != 0 {
-                    out.push(RealAlg::from_parts(p.clone(), i.clone()));
+                if s_lo != 0 && s_hi != 0 {
+                    out.push(RealAlg::from_parts(p.clone(), Interval::open(lo, hi)));
                     continue;
                 }
-                if p.sign_at_dyadic(&i.hi) == 0 {
+                if s_hi == 0 {
                     continue;
                 }
             }
             _ => {}
         }
-        let m = i.midpoint();
-        match p.sign_at_dyadic(&m) {
-            0 => out.push(RealAlg::from_parts(p.clone(), Interval::exact(m.clone()))),
-            _ => {}
+        let m = lo.midpoint(&hi);
+        let s_m = p.sign_at_dyadic(&m);
+        let v_m = s.sign_variations_at(&m);
+        intervals.push_front((m.clone(), v_m, s_m, hi, v_hi, s_hi));
+        if s_m == 0 {
+            intervals.push_front((m.clone(), 0, 0, m.clone(), 0, 0));
         }
-        intervals.push_back(Interval::open(i.lo, m.clone()));
-        intervals.push_back(Interval::open(m, i.hi));
+        intervals.push_front((lo, v_lo, s_lo, m, v_m, s_m));
     }
-    out.sort();
     out
 }
 
 impl PartialEq for RealAlg {
     fn eq(&self, other: &Self) -> bool {
-        let g = Poly::gcd(&self.poly, &other.poly);
-        if self.interval().hi >= other.interval().lo && other.interval().hi >= self.interval().lo {
-            let a = g.sign_at_dyadic(min(&self.interval().hi, &other.interval().hi));
-            let b = g.sign_at_dyadic(max(&self.interval().lo, &other.interval().lo));
-            return a == 0 || b == 0 || a != b;
+        let a = self.interval();
+        let b = other.interval();
+        if a.is_exact() && b.is_exact() {
+            return a.lo == b.lo;
         }
-        false
+        if a.disjoint(&b) {
+            return false;
+        }
+        if a.is_exact() {
+            return other.poly.sign_at_dyadic(&a.lo) == 0;
+        }
+        if b.is_exact() {
+            return self.poly.sign_at_dyadic(&b.lo) == 0;
+        }
+        let g = if self.poly == other.poly {
+            self.poly.clone()
+        } else {
+            Poly::gcd(&self.poly, &other.poly)
+        };
+        let s_lo = g.sign_at_dyadic(max(&a.lo, &b.lo));
+        let s_hi = g.sign_at_dyadic(min(&a.hi, &b.hi));
+        s_lo != s_hi
     }
 }
 
@@ -381,17 +411,32 @@ impl PartialOrd for RealAlg {
 
 impl Ord for RealAlg {
     fn cmp(&self, other: &Self) -> Ordering {
+        {
+            let a = self.interval();
+            let b = other.interval();
+            if a.is_exact() && b.is_exact() {
+                return a.lo.cmp(&b.lo);
+            }
+            if a.disjoint(&b) {
+                return if a.hi <= b.lo {
+                    Ordering::Less
+                } else {
+                    Ordering::Greater
+                };
+            }
+        }
         if self == other {
             return Ordering::Equal;
         }
-        while self.interval().hi > other.interval().lo && other.interval().hi > self.interval().lo {
+        while !self.interval().disjoint(&other.interval()) {
             self.refine();
             other.refine();
         }
         if self.interval().hi <= other.interval().lo {
-            return Ordering::Less;
+            Ordering::Less
+        } else {
+            Ordering::Greater
         }
-        Ordering::Greater
     }
 }
 

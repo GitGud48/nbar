@@ -25,6 +25,9 @@ impl Poly {
 
     pub(crate) fn gcd_primitive(f: &Self, g: &Self) -> Self {
         debug_assert!(!f.is_zero() && !g.is_zero());
+        if f == g {
+            return f.primitive_part();
+        }
         let a = f.primitive_part();
         let b = g.primitive_part();
         if a.degree().unwrap() < b.degree().unwrap() {
