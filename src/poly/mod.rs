@@ -1,5 +1,6 @@
 mod div;
 mod gcd;
+mod resultant;
 mod sqfree;
 pub(crate) mod sturm;
 

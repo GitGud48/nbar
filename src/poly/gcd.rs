@@ -1,6 +1,174 @@
-use crate::int;
+use rug::Complete;
+
+use crate::int::{self, Int};
 
 use super::Poly;
+use super::resultant::{PrimeGen, int_mod_u64, mod_inv, mul_mod, reduce_poly_mod};
+
+fn trim_mod(v: &mut Vec<u64>) {
+    while v.last() == Some(&0) {
+        v.pop();
+    }
+}
+
+/// Computes the monic GCD of two nonzero polynomials in `F_p[x]`.
+fn gcd_mod(mut a: Vec<u64>, mut b: Vec<u64>, p: u64) -> Vec<u64> {
+    trim_mod(&mut a);
+    trim_mod(&mut b);
+    if a.len() < b.len() {
+        std::mem::swap(&mut a, &mut b);
+    }
+    while !b.is_empty() {
+        let db = b.len() - 1;
+        if db == 0 {
+            return vec![1];
+        }
+        let inv_lcb = mod_inv(b[db], p);
+        while a.len() >= b.len() {
+            let da = a.len() - 1;
+            let lead = a.pop().unwrap();
+            if lead == 0 {
+                continue;
+            }
+            let factor = mul_mod(lead, inv_lcb, p);
+            let shift = da - db;
+            for j in 0..db {
+                let bj = b[j];
+                if bj != 0 {
+                    let sub = mul_mod(factor, bj, p);
+                    let cur = a[shift + j];
+                    a[shift + j] = if cur >= sub { cur - sub } else { cur + p - sub };
+                }
+            }
+        }
+        trim_mod(&mut a);
+        std::mem::swap(&mut a, &mut b);
+    }
+    if a.is_empty() {
+        return a;
+    }
+    let inv_lc = mod_inv(*a.last().unwrap(), p);
+    for c in &mut a {
+        *c = mul_mod(*c, inv_lc, p);
+    }
+    a
+}
+
+fn lift_crt_primitive(crt_coeffs: &[Int], modulus: &Int) -> Poly {
+    let half = (modulus >> 1u32).complete();
+    let lifted: Vec<Int> = crt_coeffs
+        .iter()
+        .map(|c| {
+            if *c > half {
+                (c - modulus).complete()
+            } else {
+                c.clone()
+            }
+        })
+        .collect();
+    Poly::from_coeffs(lifted).primitive_part()
+}
+
+/// Brown's modular CRT GCD for primitive polynomials `a, b` with positive leading coeffs
+/// and `deg(a) >= deg(b) >= 1`. Certifies exactness via `div_exact` (or deg-0 coprimality).
+fn gcd_primitive_modular(a: &Poly, b: &Poly) -> Poly {
+    let lca = a.leading_coeff().unwrap();
+    let lcb = b.leading_coeff().unwrap();
+    let gamma = int::gcd(lca, lcb);
+
+    let mut primes = PrimeGen::new();
+    let mut tmp = int::zero();
+    let mut curr_deg: Option<usize> = None;
+    let mut modulus = int::one();
+    let mut crt_coeffs: Vec<Int> = Vec::new();
+    let mut prev_cand: Option<Poly> = None;
+
+    loop {
+        let p = loop {
+            let p = primes.next();
+            if int_mod_u64(lca, p, &mut tmp) != 0 && int_mod_u64(lcb, p, &mut tmp) != 0 {
+                break p;
+            }
+        };
+
+        let ap = reduce_poly_mod(a, p, &mut tmp);
+        let bp = reduce_poly_mod(b, p, &mut tmp);
+        let mut gp = gcd_mod(ap, bp, p);
+        let gp_deg = gp.len() - 1;
+
+        // Coprime mod a good prime => guaranteed coprime over Z[x].
+        if gp_deg == 0 {
+            return Poly::one();
+        }
+
+        // Scale monic gp by gamma mod p so its leading coeff aligns across primes.
+        let gamma_mod = int_mod_u64(&gamma, p, &mut tmp);
+        for c in &mut gp {
+            *c = mul_mod(*c, gamma_mod, p);
+        }
+
+        match curr_deg {
+            None => {
+                curr_deg = Some(gp_deg);
+                modulus = Int::from(p);
+                crt_coeffs = gp.into_iter().map(Int::from).collect();
+                let cand = lift_crt_primitive(&crt_coeffs, &modulus);
+                if cand.degree() == curr_deg
+                    && a.div_exact(&cand).is_some()
+                    && b.div_exact(&cand).is_some()
+                {
+                    return cand;
+                }
+                prev_cand = Some(cand);
+            }
+            Some(d) if gp_deg < d => {
+                // Previous primes were unlucky; restart with the smaller degree.
+                curr_deg = Some(gp_deg);
+                modulus = Int::from(p);
+                crt_coeffs = gp.into_iter().map(Int::from).collect();
+                let cand = lift_crt_primitive(&crt_coeffs, &modulus);
+                if cand.degree() == curr_deg
+                    && a.div_exact(&cand).is_some()
+                    && b.div_exact(&cand).is_some()
+                {
+                    return cand;
+                }
+                prev_cand = Some(cand);
+            }
+            Some(d) if gp_deg > d => {
+                // Current prime is unlucky; skip it.
+                continue;
+            }
+            Some(_) => {
+                let m_mod_p = int_mod_u64(&modulus, p, &mut tmp);
+                let inv_m = mod_inv(m_mod_p, p);
+                for (c, r) in crt_coeffs.iter_mut().zip(gp) {
+                    let c_mod_p = int_mod_u64(c, p, &mut tmp);
+                    let diff = if r >= c_mod_p {
+                        r - c_mod_p
+                    } else {
+                        r + p - c_mod_p
+                    };
+                    let t = mul_mod(diff, inv_m, p);
+                    if t != 0 {
+                        *c += &modulus * t;
+                    }
+                }
+                modulus *= p;
+
+                let cand = lift_crt_primitive(&crt_coeffs, &modulus);
+                if prev_cand.as_ref() == Some(&cand)
+                    && cand.degree() == curr_deg
+                    && a.div_exact(&cand).is_some()
+                    && b.div_exact(&cand).is_some()
+                {
+                    return cand;
+                }
+                prev_cand = Some(cand);
+            }
+        }
+    }
+}
 
 impl Poly {
     pub fn gcd(f: &Self, g: &Self) -> Self {
@@ -28,13 +196,19 @@ impl Poly {
         if f == g {
             return f.primitive_part();
         }
-        let a = f.primitive_part();
-        let b = g.primitive_part();
+        let mut a = f.primitive_part();
+        let mut b = g.primitive_part();
         if a.degree().unwrap() < b.degree().unwrap() {
-            Self::gcd_primitive_backend(b, a)
-        } else {
-            Self::gcd_primitive_backend(a, b)
+            std::mem::swap(&mut a, &mut b);
         }
+        let db = b.degree().unwrap();
+        if db == 0 {
+            return Self::one();
+        }
+        if db >= 3 {
+            return gcd_primitive_modular(&a, &b);
+        }
+        Self::gcd_primitive_backend(a, b)
     }
 
     // Assumes deg a >= deg b and primitive and posotive leading coefficient
