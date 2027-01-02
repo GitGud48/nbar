@@ -1,6 +1,8 @@
 use rug::Complete;
+use rug::ops::NegAssign;
 use std::cell::{Ref, RefCell};
 use std::cmp::{Ordering, max, min};
+use std::ops::{Add, Mul, Neg, Sub, Div};
 
 use crate::dyadic::Dyadic;
 use crate::int;
@@ -132,6 +134,11 @@ impl RealAlg {
         self.interval.borrow()
     }
 
+    pub fn is_zero(&self) -> bool {
+        let zero = &Dyadic::zero();
+        self.poly.sign_at_dyadic(zero) == 0 && self.interval().contains(zero)
+    }
+
     /// Halves the isolating interval once. Collapses to an exact interval if the midpoint is the root.
     pub fn refine(&self) {
         if self.interval().lo == self.interval().hi {
@@ -176,6 +183,89 @@ impl RealAlg {
         }
         1
     }
+
+    pub fn reciprocal(&self) -> Self {
+        assert!(!self.is_zero(), "Cannot take reciprocal of zero");
+        let zero = Dyadic::zero();
+        while self.interval().contains(&zero) {
+            self.refine();
+        }
+
+        let (lo, hi) = {
+            let iv = self.interval();
+            if iv.is_exact() {
+                return exact_dyadic_reciprocal(&iv.lo);
+            }
+            (iv.lo.clone(), iv.hi.clone())
+        };
+
+        let mut coeffs = self.poly.coeffs().clone();
+        coeffs.reverse();
+        let mut q = Poly::from_coeffs(coeffs);
+        if q.leading_sign() < 0 {
+            q.neg_in_place();
+        }
+
+        let width = &hi - &lo;
+        let top = |d: &Dyadic| i64::from(d.mantissa().significant_bits()) + i64::from(d.exp());
+        let mut exp = (top(&width) - top(&lo) - top(&hi) - 3)
+            .clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
+        let mut step: i32 = 1;
+
+        let iv = loop {
+            let r_lo = hi.ceil_reciprocal(exp);
+            let r_hi = lo.floor_reciprocal(exp);
+            if r_lo <= r_hi {
+                let s_lo = q.sign_at_dyadic(&r_lo);
+                if s_lo == 0 {
+                    break Interval::exact(r_lo);
+                }
+                let s_hi = q.sign_at_dyadic(&r_hi);
+                if s_hi == 0 {
+                    break Interval::exact(r_hi);
+                }
+                if r_lo < r_hi && s_lo != s_hi {
+                    break Interval::open(r_lo, r_hi);
+                }
+            }
+            exp = exp.checked_sub(step).expect("dyadic exponent overflow");
+            step = step.saturating_mul(2);
+        };
+
+        RealAlg::from_parts(q, iv)
+    }
+}
+
+fn exact_dyadic_reciprocal(d: &Dyadic) -> RealAlg {
+    debug_assert!(!d.is_zero());
+    let m = d.mantissa();
+    let k = d.exp();
+    if m.cmp_abs(&int::one()) == Ordering::Equal {
+        let neg_k = k.checked_neg().expect("dyadic exponent overflow");
+        return RealAlg::from_dyadic(Dyadic::new(m.clone(), neg_k));
+    }
+
+    let abs_m = int::abs(m);
+    let b = i32::try_from(abs_m.significant_bits()).expect("dyadic exponent overflow");
+    let sgn = d.sign();
+    let poly = if k >= 0 {
+        let c0 = if sgn > 0 { -int::one() } else { int::one() };
+        let c1 = (&abs_m << (k as u32)).complete();
+        Poly::from_coeffs([c0, c1])
+    } else {
+        let pow = int::one() << k.unsigned_abs();
+        let c0 = if sgn > 0 { -pow } else { pow };
+        Poly::from_coeffs([c0, abs_m])
+    };
+
+    let exp_lo = (-b).checked_sub(k).expect("dyadic exponent overflow");
+    let exp_hi = (-(b - 1)).checked_sub(k).expect("dyadic exponent overflow");
+    let iv = if sgn > 0 {
+        Interval::open(Dyadic::pow2(exp_lo), Dyadic::pow2(exp_hi))
+    } else {
+        Interval::open(-Dyadic::pow2(exp_hi), -Dyadic::pow2(exp_lo))
+    };
+    RealAlg::from_parts(poly, iv)
 }
 
 impl PartialEq for RealAlg {
@@ -243,6 +333,95 @@ impl Ord for RealAlg {
         }
     }
 }
+
+impl Neg for &RealAlg {
+    type Output = RealAlg;
+
+    fn neg(self) -> RealAlg {
+        let out = self.clone();
+        -out
+    }
+}
+
+impl Neg for RealAlg {
+    type Output = RealAlg;
+    fn neg(mut self) -> RealAlg {
+        self.poly.neg_odd_terms();
+        if self.poly.degree().is_some_and(|d| d % 2 == 1) {
+            self.poly.neg_in_place();
+        }
+        let iv = self.interval.into_inner();
+        RealAlg {
+            poly: self.poly,
+            interval: RefCell::new(Interval {
+                lo: -iv.hi,
+                hi: -iv.lo,
+            }),
+        }
+    }
+}
+
+/*
+impl Add for &Poly {
+    type Output = Poly;
+    fn add(self, other: &Poly) -> Poly {
+        let len = self.coeffs.len().max(other.coeffs.len());
+        let mut out = Vec::with_capacity(len);
+        for i in 0..len {
+            let sum = match (self.coeffs.get(i), other.coeffs.get(i)) {
+                (Some(a), Some(b)) => (a + b).complete(),
+                (Some(a), None) => a.clone(),
+                (None, Some(b)) => b.clone(),
+                (None, None) => unreachable!(),
+            };
+            out.push(sum);
+        }
+        Poly { coeffs: out }
+    }
+}
+
+impl Sub for &Poly {
+    type Output = Poly;
+    fn sub(self, other: &Poly) -> Poly {
+        let len = self.coeffs.len().max(other.coeffs.len());
+        let mut out = Vec::with_capacity(len);
+        for i in 0..len {
+            let sum = match (self.coeffs.get(i), other.coeffs.get(i)) {
+                (Some(a), Some(b)) => (a - b).complete(),
+                (Some(a), None) => a.clone(),
+                (None, Some(b)) => -(b.clone()),
+                (None, None) => unreachable!(),
+            };
+            out.push(sum);
+        }
+        let mut pout = Poly { coeffs: out };
+        pout.trim();
+        pout
+    }
+}
+
+//Grade school multiplication algorithm subject to change
+impl Mul for &Poly {
+    type Output = Poly;
+    fn mul(self, other: &Poly) -> Poly {
+        if self.is_zero() || other.is_zero() {
+            return Poly::zero();
+        }
+        let mut out = vec![int::zero(); self.coeffs.len() + other.coeffs.len() - 1];
+        for (i, a) in self.coeffs.iter().enumerate() {
+            if a.is_zero() {
+                continue;
+            }
+            for (j, b) in other.coeffs.iter().enumerate() {
+                if !b.is_zero() {
+                    out[i + j] += a * b;
+                }
+            }
+        }
+        Poly { coeffs: out }
+    }
+}
+*/
 
 #[cfg(test)]
 pub(crate) mod tests {
@@ -361,5 +540,119 @@ pub(crate) mod tests {
         sq2.refine_to_exp(-15);
         assert_valid_real_alg(&sq2);
         assert!(sq2.interval().width() <= Dyadic::pow2(-15));
+    }
+
+    #[test]
+    fn real_alg_reciprocal() {
+        use crate::real_iso::isolate_real_roots;
+
+        // Exact powers of two (positive & negative, positive & negative exponents)
+        for (d, expected) in [
+            (Dyadic::one(), Dyadic::one()),
+            (-Dyadic::one(), -Dyadic::one()),
+            (Dyadic::pow2(3), Dyadic::pow2(-3)),
+            (-Dyadic::pow2(-5), -Dyadic::pow2(5)),
+        ] {
+            let r = RealAlg::from_dyadic(d);
+            let inv = r.reciprocal();
+            assert_valid_real_alg(&inv);
+            assert!(inv.interval().is_exact());
+            assert_eq!(inv, RealAlg::from_dyadic(expected));
+            assert_eq!(inv.reciprocal(), r);
+        }
+
+        // Exact non-power-of-two dyadics (positive & negative, int & fractional)
+        for (d, expected_poly) in [
+            (Dyadic::from_int(3), Poly::from_i64s(&[-1, 3])),
+            (Dyadic::from_int(-6), Poly::from_i64s(&[1, 6])),
+            (Dyadic::new(-3, -2), Poly::from_i64s(&[4, 3])), // -3/4 -> -4/3
+            (Dyadic::new(5, -1), Poly::from_i64s(&[-2, 5])), // 5/2 -> 2/5
+            (Dyadic::new(3, 100), Poly::from_coeffs([-int::one(), crate::int::Int::from(3) << 100u32])),
+        ] {
+            let r = RealAlg::from_dyadic(d);
+            let inv = r.reciprocal();
+            assert_valid_real_alg(&inv);
+            assert_eq!(inv.poly(), &expected_poly);
+            assert_eq!(inv.sign(), r.sign());
+            let inv2 = inv.reciprocal();
+            assert_valid_real_alg(&inv2);
+            assert_eq!(inv2, r);
+        }
+
+        // Open intervals straddling / touching 0, negative & positive
+        let pos_third = RealAlg::from_parts(
+            Poly::from_i64s(&[-1, 3]), // 1/3
+            Interval::open(Dyadic::zero(), Dyadic::one()),
+        );
+        let inv_third = pos_third.reciprocal();
+        assert_valid_real_alg(&inv_third);
+        assert_eq!(inv_third, RealAlg::from_int(3));
+
+        let neg_third = RealAlg::from_parts(
+            Poly::from_i64s(&[1, 3]), // -1/3
+            Interval::open(Dyadic::from_int(-1), Dyadic::one()),
+        );
+        let inv_neg_third = neg_third.reciprocal();
+        assert_valid_real_alg(&inv_neg_third);
+        assert_eq!(inv_neg_third, RealAlg::from_int(-3));
+
+        // Irrational roots (sqrt(2) and -sqrt(2)): 1/sqrt(2) satisfies 2x^2 - 1 = 0
+        let sq2_roots = isolate_real_roots(&Poly::from_i64s(&[-2, 0, 1]));
+        let inv_sq2_roots = isolate_real_roots(&Poly::from_i64s(&[-1, 0, 2]));
+        for (r, expected) in sq2_roots.iter().zip(&inv_sq2_roots) {
+            let inv = r.reciprocal();
+            assert_valid_real_alg(&inv);
+            assert_eq!(&inv, expected);
+            assert_eq!(&inv.reciprocal(), r);
+        }
+
+        // Polynomial containing 0 as another root (x^3 - x -> roots -1, 0, 1)
+        // and multi-root polynomial with exact dyadic root (-3/4)
+        let poly_with_zero = Poly::from_i64s(&[0, -1, 0, 1]);
+        let roots_with_zero = isolate_real_roots(&poly_with_zero);
+        assert_eq!(roots_with_zero[0].reciprocal(), RealAlg::from_int(-1));
+        assert_eq!(roots_with_zero[2].reciprocal(), RealAlg::from_int(1));
+        assert_valid_real_alg(&roots_with_zero[0].reciprocal());
+        assert_valid_real_alg(&roots_with_zero[2].reciprocal());
+
+        // Multi-root polynomial with closely spaced roots: (x - 1)(4x + 3)(2x + 3)(x^2 - 2)
+        let multi = &Poly::from_i64s(&[-1, 1])
+            * &Poly::from_i64s(&[3, 4])
+            * &Poly::from_i64s(&[3, 2])
+            * &Poly::from_i64s(&[-2, 0, 1]);
+        let multi_roots = isolate_real_roots(&multi);
+        for r in &multi_roots {
+            let inv = r.reciprocal();
+            assert_valid_real_alg(&inv);
+            let inv2 = inv.reciprocal();
+            assert_valid_real_alg(&inv2);
+            assert_eq!(&inv2, r);
+        }
+
+        // Tightly clustered Mignotte roots (tests inner-bracket isolation without Sturm)
+        let mignotte_roots = isolate_real_roots(&crate::poly::sturm::tests::mignotte(8, 100));
+        for r in &mignotte_roots {
+            let inv = r.reciprocal();
+            assert_valid_real_alg(&inv);
+            let inv2 = inv.reciprocal();
+            assert_valid_real_alg(&inv2);
+            assert_eq!(&inv2, r);
+        }
+
+        // Root extremely close to an endpoint (forces multiple grid-refinement steps)
+        // 1000001*x - 1000000 = 1 - 1/1000001, inside (0.5, 1)
+        let near_edge = RealAlg::from_parts(
+            Poly::from_i64s(&[-1_000_000, 1_000_001]),
+            Interval::open(Dyadic::new(1, -1), Dyadic::one()),
+        );
+        let inv_near_edge = near_edge.reciprocal();
+        assert_valid_real_alg(&inv_near_edge);
+        assert_eq!(inv_near_edge.reciprocal(), near_edge);
+    }
+
+    #[test]
+    #[should_panic]
+    fn real_alg_reciprocal_of_zero_panics() {
+        let _ = RealAlg::from_int(0).reciprocal();
     }
 }

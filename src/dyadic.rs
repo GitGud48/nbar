@@ -104,6 +104,44 @@ impl Dyadic {
         assert!(self.is_int());
         self.mantissa.clone() << self.exp
     }
+
+    /// Smallest dyadic `n * 2^exp >= 1 / self`, for nonzero `self`.
+    pub fn ceil_reciprocal(&self, exp: i32) -> Self {
+        assert!(!self.is_zero(), "cannot take reciprocal of zero");
+        let s = -(i64::from(self.exp) + i64::from(exp));
+        let n = if s < 0 {
+            if self.sign() > 0 {
+                int::one()
+            } else {
+                int::zero()
+            }
+        } else {
+            let shift = u32::try_from(s).expect("dyadic exponent overflow");
+            let num = int::one() << shift;
+            let (q, _) = num.div_rem_ceil_ref(&self.mantissa).complete();
+            q
+        };
+        Self::new(n, exp)
+    }
+
+    /// Largest dyadic `n * 2^exp <= 1 / self`, for nonzero `self`.
+    pub fn floor_reciprocal(&self, exp: i32) -> Self {
+        assert!(!self.is_zero(), "cannot take reciprocal of zero");
+        let s = -(i64::from(self.exp) + i64::from(exp));
+        let n = if s < 0 {
+            if self.sign() > 0 {
+                int::zero()
+            } else {
+                -int::one()
+            }
+        } else {
+            let shift = u32::try_from(s).expect("dyadic exponent overflow");
+            let num = int::one() << shift;
+            let (q, _) = num.div_rem_floor_ref(&self.mantissa).complete();
+            q
+        };
+        Self::new(n, exp)
+    }
 }
 
 impl PartialOrd for Dyadic {
@@ -399,5 +437,33 @@ mod tests {
         assert_eq!(Dyadic::new(-5, -3).to_string(), "-5 / 2^3");
         assert_eq!(Dyadic::pow2(-1000).to_string(), "1 / 2^1000");
         assert_eq!(Dyadic::pow2(10).to_string(), "1024");
+    }
+
+    #[test]
+    fn ceil_and_floor_reciprocal() {
+        // Exact powers of two
+        assert_eq!(Dyadic::one().ceil_reciprocal(0), Dyadic::one());
+        assert_eq!(Dyadic::one().floor_reciprocal(0), Dyadic::one());
+        assert_eq!(Dyadic::pow2(-2).ceil_reciprocal(0), Dyadic::from_int(4));
+        assert_eq!(Dyadic::pow2(-2).floor_reciprocal(0), Dyadic::from_int(4));
+        assert_eq!((-Dyadic::pow2(-2)).ceil_reciprocal(0), Dyadic::from_int(-4));
+        assert_eq!((-Dyadic::pow2(-2)).floor_reciprocal(0), Dyadic::from_int(-4));
+
+        // Positive and negative non-dyadic reciprocals
+        let three = Dyadic::from_int(3);
+        assert_eq!(three.ceil_reciprocal(-2), Dyadic::new(1, -1)); // 1/2 >= 1/3
+        assert_eq!(three.floor_reciprocal(-2), Dyadic::new(1, -2)); // 1/4 <= 1/3
+
+        let neg_three = Dyadic::from_int(-3);
+        assert_eq!(neg_three.ceil_reciprocal(-2), Dyadic::new(-1, -2)); // -1/4 >= -1/3
+        assert_eq!(neg_three.floor_reciprocal(-2), Dyadic::new(-1, -1)); // -1/2 <= -1/3
+
+        // Coarse grid (s < 0: |1/d| < 2^exp)
+        let big = Dyadic::new(3, 10);
+        assert_eq!(big.ceil_reciprocal(0), Dyadic::one());
+        assert_eq!(big.floor_reciprocal(0), Dyadic::zero());
+        let neg_big = -big;
+        assert_eq!(neg_big.ceil_reciprocal(0), Dyadic::zero());
+        assert_eq!(neg_big.floor_reciprocal(0), Dyadic::from_int(-1));
     }
 }

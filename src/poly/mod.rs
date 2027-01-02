@@ -106,6 +106,12 @@ impl Poly {
         }
     }
 
+    pub fn neg_odd_terms(&mut self) {
+        for i in (1..self.coeffs.len()).step_by(2) {
+            int::neg(&mut self.coeffs[i]);
+        }
+    }
+
     pub fn scalar_mul(&self, c: &Int) -> Self {
         if self.is_zero() || c.is_zero() {
             return Self::zero();
